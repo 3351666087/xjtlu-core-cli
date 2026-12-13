@@ -62,6 +62,31 @@ function maybeInstallProxy(): void {
   }
 }
 
+/**
+ * fetch() with readable errors. Node only says "fetch failed"; the real reason
+ * is in err.cause. An expired MoodleSession makes Moodle bounce between /my/
+ * and /login/ until undici gives up with "redirect count exceeded", so report
+ * that as an expired session instead.
+ */
+export async function siteFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  maybeInstallProxy();
+  try {
+    return await fetch(url, init);
+  } catch (e: any) {
+    const cause = e?.cause;
+    const why = String(cause?.message || cause?.code || "");
+    if (/redirect count exceeded/i.test(why)) {
+      throw new Error(
+        "Session expired (the site keeps redirecting to the login page). " +
+          "Log in at https://core.xjtlu.edu.cn/ in your browser, then run " +
+          "`lmc login --from-browser <browser>` or `lmc login --cookie-header '<Cookie header>'`."
+      );
+    }
+    const code = cause?.code && cause.code !== why ? `${cause.code} ` : "";
+    throw new Error(why ? `${e.message}: ${code}${why}` : String(e?.message || e));
+  }
+}
+
 /** PHP-style nested-param serialisation used by Moodle's REST endpoint. */
 export function flattenParams(
   obj: unknown,
@@ -168,7 +193,7 @@ export class MoodleClient {
       if (ch) headers["Cookie"] = ch;
     }
     debug("HTTP", method, url);
-    const res = await fetch(url, {
+    const res = await siteFetch(url, {
       method,
       headers,
       body: opts.body,
@@ -198,7 +223,7 @@ export class MoodleClient {
     const ch = this.cookieHeader();
     if (ch) headers["Cookie"] = ch;
     debug("HTTP POST(multipart)", url);
-    const res = await fetch(url, { method: "POST", headers, body: fd, redirect: "follow" });
+    const res = await siteFetch(url, { method: "POST", headers, body: fd, redirect: "follow" });
     const text = await res.text();
     return { status: res.status, headers: res.headers, text };
   }
@@ -212,7 +237,7 @@ export class MoodleClient {
     const headers: Record<string, string> = {};
     const ch = this.cookieHeader();
     if (ch) headers["Cookie"] = ch;
-    const res = await fetch(url, { headers, redirect: "follow" });
+    const res = await siteFetch(url, { headers, redirect: "follow" });
     const ab = await res.arrayBuffer();
     return { status: res.status, buf: Buffer.from(ab), contentType: res.headers.get("content-type") };
   }

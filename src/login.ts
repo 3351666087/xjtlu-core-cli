@@ -9,11 +9,12 @@ import {
   homeDir,
 } from "./config";
 import { note, debug } from "./output";
+import { siteFetch } from "./moodle";
 import type { BrowserName } from "./browserCookies";
 
 /** Public, unauthenticated site config (endpoints, identity providers, name). */
 export async function fetchPublicConfig(cfg: SiteConfig): Promise<any> {
-  const res = await fetch(cfg.baseUrl + "/lib/ajax/service.php?info=tool_mobile_get_public_config", {
+  const res = await siteFetch(cfg.baseUrl + "/lib/ajax/service.php?info=tool_mobile_get_public_config", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify([
